@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chatbot</title>
+   <style>
+    body {
+        font-family: 'Arial', sans-serif;
+        background: linear-gradient(135deg, #0F2027, #203A43, #2C5364);
+        color: #ffffff;
+        text-align: center;
+        padding: 20px;
+        margin: 0;
+    }
+
+    h1 {
+        text-transform: uppercase;
+        letter-spacing: 2px;
+        text-shadow: 0 0 10px rgba(0, 255, 255, 0.8);
+        margin-bottom: 20px;
+    }
+
+    #chatbox {
+        width: 80%;
+        height: 400px;
+        overflow-y: auto;
+        margin: 0 auto;
+        padding: 10px;
+        background: rgba(0, 0, 0, 0.5);
+        border: 2px solid #00c6ff;
+        border-radius: 15px;
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 0 15px rgba(0, 255, 255, 0.3);
+    }
+
+    .message {
+        padding: 10px;
+        border-radius: 8px;
+        margin: 10px 0;
+        max-width: 70%;
+        display: inline-block;
+    }
+
+    .user-message {
+        background-color: #007bff;
+        color: white;
+        align-self: flex-end;
+        box-shadow: 0 0 10px #007bff;
+    }
+
+    .bot-message {
+        background-color: #333;
+        color: #00c6ff;
+        align-self: flex-start;
+        box-shadow: 0 0 10px rgba(0, 255, 255, 0.3);
+    }
+
+    input[type="text"], input[type="file"] {
+        width: 80%;
+        padding: 10px;
+        margin-top: 10px;
+        border-radius: 5px;
+        border: none;
+        outline: none;
+        background: #1c1c1c;
+        color: white;
+        box-shadow: 0 0 10px rgba(0, 255, 255, 0.2);
+    }
+
+    button {
+        padding: 10px 20px;
+        background-color: #00c6ff;
+        color: white;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        margin-top: 10px;
+        box-shadow: 0 0 10px rgba(0, 255, 255, 0.6);
+        transition: background-color 0.3s;
+    }
+
+    button:hover {
+        background-color: #0084a9;
+    }
+
+    hr {
+        border: 0;
+        height: 1px;
+        background: #00c6ff;
+        margin: 10px 0;
+    }
+</style>
+
+</head>
+<body>
+
+    <h1>Chatbot</h1>
+    <div id="chatbox"></div>
+
+    <!-- Texte -->
+    <input type="text" id="userMessage" placeholder="Tapez votre message..." />
+    <button onclick="sendMessage()">Envoyer Message</button>
+
+    <br><br>
+
+    <!-- Image -->
+    <input type="file" id="imageInput" accept="image/*" />
+    <button onclick="sendImage()">Envoyer une Image</button>
+
+    <script>
+        function sendMessage() {
+            var userMessage = document.getElementById('userMessage').value;
+            if (userMessage.trim() === "") return;
+
+            // Afficher le message utilisateur dans la boîte de chat
+            var chatbox = document.getElementById('chatbox');
+            var userMessageElement = document.createElement('div');
+            userMessageElement.classList.add('message', 'user-message');
+            userMessageElement.textContent = "Vous: " + userMessage;
+            chatbox.appendChild(userMessageElement);
+
+            document.getElementById('userMessage').value = "";
+
+            // Envoi du message à Flask via AJAX
+            fetch('/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: userMessage })
+            })
+            .then(response => response.json())
+            .then(data => {
+                var botResponse = data.response || data.error;
+                var botMessageElement = document.createElement('div');
+                botMessageElement.classList.add('message', 'bot-message');
+                botMessageElement.textContent = "Bot: " + botResponse;
+                chatbox.appendChild(botMessageElement);
+
+                // Lire la réponse du bot à haute voix
+                readText(botResponse);
+
+                chatbox.scrollTop = chatbox.scrollHeight;
+            })
+            .catch(error => {
+                console.error('Erreur:', error);
+            });
+        }
+
+        function sendImage() {
+            var imageInput = document.getElementById('imageInput');
+            var file = imageInput.files[0];
+            var userMessage = document.getElementById('userMessage').value;  // Récupérer le message texte si présent
+            if (!file && !userMessage.trim()) return;
+
+            var formData = new FormData();
+            formData.append('file', file);
+            formData.append('message', userMessage);
+
+            var chatbox = document.getElementById('chatbox');
+
+            // Afficher le message utilisateur avant l'image
+            if (userMessage.trim()) {
+                var userMessageElement = document.createElement('div');
+                userMessageElement.classList.add('message', 'user-message');
+                userMessageElement.textContent = "Vous: " + userMessage;
+                chatbox.appendChild(userMessageElement);
+            }
+
+            // Afficher l'image
+            var imageMessageElement = document.createElement('div');
+            imageMessageElement.classList.add('message', 'user-message');
+            imageMessageElement.textContent = "📷 Vous avez envoyé une image.";
+            chatbox.appendChild(imageMessageElement);
+
+            // Envoi de l'image et du message au serveur
+            fetch('/chat_image', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    var errorElement = document.createElement('div');
+                    errorElement.classList.add('message', 'bot-message');
+                    errorElement.textContent = "Erreur : " + data.error;
+                    chatbox.appendChild(errorElement);
+                } else {
+                    var extracted = data.image_text || "Texte non détecté.";
+                    var botResponse = data.response || "Pas de réponse.";
+                    chatbox.appendChild(document.createElement('hr'));
+                    chatbox.appendChild(createChatLine("📝 Texte détecté : " + extracted, 'bot-message'));
+                    chatbox.appendChild(createChatLine("🤖 Bot : " + botResponse, 'bot-message'));
+
+                    // Lire la réponse du bot à haute voix
+                    readText(botResponse);
+                }
+                chatbox.scrollTop = chatbox.scrollHeight;
+            })
+            .catch(error => {
+                console.error('Erreur:', error);
+            });
+        }
+
+        function createChatLine(text, className) {
+            var line = document.createElement('div');
+            line.classList.add('message', className);
+            line.textContent = text;
+            return line;
+        }
+
+        function readText(text) {
+            var speech = new SpeechSynthesisUtterance();
+            speech.lang = 'fr-FR';
+            speech.text = text;
+            window.speechSynthesis.speak(speech);
+        }
+    </script>
+
+</body>
+</html>
